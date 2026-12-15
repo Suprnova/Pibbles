@@ -29,4 +29,33 @@ public class SuggestionsTests
     [MemberData(nameof(Cases))]
     public void Closest_Name_ReturnsNearestCandidateWithinLimit(string name, string[] candidates, string? expected) =>
         Assert.Equal(expected, Suggestions.Closest(name, candidates));
+
+    [Fact]
+    public void Closest_NamePastTheCap_ReturnsNull()
+    {
+        string name = new('a', Suggestions.MaxLetters + 1);
+
+        Assert.Null(Suggestions.Closest(name, [name]));
+    }
+
+    [Fact]
+    public void Closest_NameAtTheCap_ReturnsCandidateOneEditAway()
+    {
+        string candidate = new('a', Suggestions.MaxLetters);
+
+        Assert.Equal(candidate, Suggestions.Closest(candidate[..^1] + "b", [candidate]));
+    }
+
+    [Fact]
+    public void Closest_CandidateFarLongerThanName_SkipsItWithoutMeasuringIt()
+    {
+        string name = new('a', Suggestions.MaxLetters);
+        string candidate = new('a', 200_000);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        string? closest = Suggestions.Closest(name, [candidate]);
+
+        Assert.Null(closest);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 16_000_000);
+    }
 }

@@ -5,12 +5,16 @@ namespace Pibbles.Semantics;
 /// <summary>"Did you mean" suggestions: the closest name to a misspelled one, among the names it could have meant.</summary>
 internal static class Suggestions
 {
+    /// <summary>The most letters a name or candidate can have and still take part in a suggestion.</summary>
+    public const int MaxLetters = 256;
+
     /// <summary>
     /// Finds the candidate closest to <paramref name="name"/>, ignoring case, within <c>max(1, length / 3)</c> edits
     /// and always fewer edits than the name has letters, so a suggestion shares a letter with the name.
     /// Letters are counted, not UTF-16 code units, and full-width letters, digits and <c>＿</c> count as their ASCII forms,
     /// so <c>ｈａｐｐｙ</c>, which isn't read as an identifier in a tag's value, finds <c>happy</c>.
     /// An edit inserts, deletes or replaces a letter, or swaps two letters side by side. Ties go to the earliest candidate.
+    /// A name longer than <see cref="MaxLetters"/> letters gets no suggestion and isn't offered as one, so the work stays bounded.
     /// </summary>
     /// <param name="name">The name as written.</param>
     /// <param name="candidates">The names it could have meant.</param>
@@ -18,9 +22,14 @@ internal static class Suggestions
     public static string? Closest(string name, IEnumerable<string> candidates)
     {
         int[] letters = Letters(name);
+        if (letters.Length > MaxLetters)
+            return null;
+
         int limit = Math.Min(Math.Max(1, letters.Length / 3), letters.Length - 1);
         return candidates
-            .Select(candidate => (Candidate: candidate, Distance: Distance(letters, Letters(candidate))))
+            .Select(candidate => (Candidate: candidate, Letters: Letters(candidate)))
+            .Where(match => match.Letters.Length <= MaxLetters && Math.Abs(match.Letters.Length - letters.Length) <= limit)
+            .Select(match => (match.Candidate, Distance: Distance(letters, match.Letters)))
             .Where(match => match.Distance <= limit)
             .OrderBy(match => match.Distance)
             .Select(match => match.Candidate)

@@ -333,6 +333,16 @@ public class BinderTests
         Assert.StartsWith("Write what mira says", diagnostic.Help);
     }
 
+    [Fact]
+    public void Compile_UnknownVariableWithVeryLongNames_ReportsItWithoutHelp()
+    {
+        string text = $"@var ${new string('a', 50_000)} = 0\n\n== a.b\n@set ${new string('b', 50_000)} = 1\n";
+
+        Diagnostic diagnostic = Assert.Single(Diagnose(text), diagnostic => diagnostic.Code == "PIB2302");
+
+        Assert.Null(diagnostic.Help);
+    }
+
     [Theory]
     [InlineData("== a.b\nWait.{pause (79228162514264337593543950335 * 2)} Done.\n")]
     [InlineData("== a.b\nWait.{speed (79228162514264337593543950335 * 2)} Done.\n")]
