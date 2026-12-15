@@ -20,9 +20,20 @@ public class NestingLimitTests
         ["sums"] = depth => $"@set $count = 1{Repeat(" + 1", depth)}\n",
         ["conjunctions"] = depth => $"@if $key{Repeat(" and $key", depth)}\n Hi.\n",
         ["chain in parentheses"] = depth => $"@set $count = (1{Repeat(" + 1", depth - 1)})\n",
+        ["variations"] = depth => string.Concat(Enumerable.Range(0, depth).Select(level => $"{new string(' ', level)}{(level % 2 is 0 ? "@sequence" : "-")}\n")) + $"{new string(' ', depth)}{(depth % 2 is 0 ? "Hi." : "- Hi.")}\n",
+    };
+
+    /// <summary>Stories whose every level already has another error, nested <c>depth</c> levels deep.</summary>
+    private static readonly Dictionary<string, Func<int, string>> FaultyShapes = new()
+    {
+        ["variations after dashes"] = depth => "== t.n\n@sequence\n" + string.Concat(Enumerable.Range(1, depth - 1).Select(level => $"{new string(' ', level)}- @sequence\n")) + $"{new string(' ', depth)}- Hi.\n",
+        ["actor lines"] = depth => "@actor mira\n" + string.Concat(Enumerable.Range(1, depth).Select(level => $"{new string(' ', level)}name: Mira\n")),
+        ["narration lines"] = depth => "@narration\n" + string.Concat(Enumerable.Range(1, depth).Select(level => $"{new string(' ', level)}name: Mira\n")),
     };
 
     public static TheoryData<string> ShapeNames { get; } = [.. Shapes.Keys];
+
+    public static TheoryData<string> FaultyShapeNames { get; } = [.. FaultyShapes.Keys];
 
     [Theory]
     [MemberData(nameof(ShapeNames))]
@@ -74,6 +85,39 @@ public class NestingLimitTests
         string text = string.Concat(Enumerable.Range(1, Limit + 10).Select(level => $"{new string(' ', level)}Hi.\n"));
 
         SyntaxTree tree = SyntaxTree.Parse(new("story.pib", $"== t.n\n{text}"));
+
+        Assert.Single(tree.Diagnostics, diagnostic => diagnostic.Code is "PIB1010");
+    }
+
+    [Theory]
+    [MemberData(nameof(FaultyShapeNames))]
+    public void Parse_FaultyShapeAtTheLimit_ReportsNoNestingLimit(string shape)
+    {
+        var source = new SourceText("story.pib", FaultyShapes[shape](Limit));
+
+        SyntaxTree tree = SyntaxTree.Parse(source);
+
+        Assert.DoesNotContain(tree.Diagnostics, diagnostic => diagnostic.Code is "PIB1010");
+    }
+
+    [Theory]
+    [MemberData(nameof(FaultyShapeNames))]
+    public void Parse_FaultyShapePastTheLimit_ReportsNestingLimitOnce(string shape)
+    {
+        var source = new SourceText("story.pib", FaultyShapes[shape](Limit + 1));
+
+        SyntaxTree tree = SyntaxTree.Parse(source);
+
+        Assert.Single(tree.Diagnostics, diagnostic => diagnostic.Code is "PIB1010");
+    }
+
+    [Theory]
+    [MemberData(nameof(FaultyShapeNames))]
+    public void Parse_FaultyShapeFarPastTheLimit_ReportsNestingLimitOnce(string shape)
+    {
+        var source = new SourceText("story.pib", FaultyShapes[shape](5_000));
+
+        SyntaxTree tree = SyntaxTree.Parse(source);
 
         Assert.Single(tree.Diagnostics, diagnostic => diagnostic.Code is "PIB1010");
     }

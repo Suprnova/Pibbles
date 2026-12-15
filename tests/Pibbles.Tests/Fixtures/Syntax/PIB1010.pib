@@ -93,6 +93,75 @@
 @set $x = 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1
 //                                                                                                                                                                                                                                                                          ^ PIB1010
 
+== fixture.variations
+@sequence
+ -
+  @sequence
+   -
+    @sequence
+     -
+      @sequence
+       -
+        @sequence
+         -
+          @sequence
+           -
+            @sequence
+             -
+              @sequence
+               -
+                @sequence
+                 -
+                  @sequence
+                   -
+                    @sequence
+                     -
+                      @sequence
+                       -
+                        @sequence
+                         -
+                          @sequence
+                           -
+                            @sequence
+                             -
+                              @sequence
+                               -
+                                @sequence
+                                 -
+                                  @sequence
+                                   -
+                                    @sequence
+                                     -
+                                      @sequence
+                                       -
+                                        @sequence
+                                         -
+                                          @sequence
+                                           -
+                                            @sequence
+                                             -
+                                              @sequence
+                                               -
+                                                @sequence
+                                                 -
+                                                  @sequence
+                                                   -
+                                                    @sequence
+                                                     -
+                                                      @sequence
+                                                       -
+                                                        @sequence
+                                                         -
+                                                          @sequence
+                                                           -
+                                                            @sequence
+                                                             -
+                                                              @sequence
+                                                               -
+                                                                @sequence
+                                                                 - Hi.
+//                                                               ^^^^^ PIB1010
+
 // Must not trigger
 
 == fixture.blocks_at_the_limit
@@ -179,3 +248,70 @@
 
 == fixture.sums_at_the_limit
 @set $x = 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1
+
+== fixture.variations_at_the_limit
+@sequence
+ -
+  @sequence
+   -
+    @sequence
+     -
+      @sequence
+       -
+        @sequence
+         -
+          @sequence
+           -
+            @sequence
+             -
+              @sequence
+               -
+                @sequence
+                 -
+                  @sequence
+                   -
+                    @sequence
+                     -
+                      @sequence
+                       -
+                        @sequence
+                         -
+                          @sequence
+                           -
+                            @sequence
+                             -
+                              @sequence
+                               -
+                                @sequence
+                                 -
+                                  @sequence
+                                   -
+                                    @sequence
+                                     -
+                                      @sequence
+                                       -
+                                        @sequence
+                                         -
+                                          @sequence
+                                           -
+                                            @sequence
+                                             -
+                                              @sequence
+                                               -
+                                                @sequence
+                                                 -
+                                                  @sequence
+                                                   -
+                                                    @sequence
+                                                     -
+                                                      @sequence
+                                                       -
+                                                        @sequence
+                                                         -
+                                                          @sequence
+                                                           -
+                                                            @sequence
+                                                             -
+                                                              @sequence
+                                                               -
+                                                                Hi.

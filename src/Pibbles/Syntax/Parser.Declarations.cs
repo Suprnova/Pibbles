@@ -85,6 +85,9 @@ internal sealed partial class Parser
     /// </summary>
     private int ParseSpeakerLines(ref string? displayName, List<ChannelEditSyntax> channels, int end)
     {
+        if (!TryEnterBlock())
+            return end;
+
         while (!AtEndOfBlock)
         {
             if (Current.Kind is LineTokenKind.Indent)
@@ -98,6 +101,7 @@ internal sealed partial class Parser
             end = ParseActorProperty(Current.Line, ref displayName, channels);
         }
 
+        nesting--;
         return end;
     }
 

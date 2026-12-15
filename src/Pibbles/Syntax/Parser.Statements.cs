@@ -220,6 +220,9 @@ internal sealed partial class Parser
     /// </summary>
     private List<AlternativeSyntax> ParseAlternatives(string keyword)
     {
+        if (!TryEnterBlock())
+            return [];
+
         List<AlternativeSyntax> alternatives = [];
         bool reported = false;
         while (!AtEndOfBlock)
@@ -259,6 +262,7 @@ internal sealed partial class Parser
                 alternatives.Add(new(stray) { Span = new(stray[0].Span.Start, stray[^1].Span.End - stray[0].Span.Start) });
         }
 
+        nesting--;
         return alternatives;
     }
 
