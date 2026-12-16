@@ -19,7 +19,8 @@ internal sealed class LineClassifier
 
     private readonly SourceText source;
     private readonly MarkerFormLog? forms;
-    private readonly List<LineToken> tokens = [];
+    /// <summary>The token stream, sized at 1.5 tokens per line: one per line, plus one per indent and dedent, which come to 1.34 per line in the benchmarks' generated story.</summary>
+    private readonly List<LineToken> tokens;
     private readonly List<Comment> comments = [];
     private readonly List<Diagnostic> diagnostics = [];
     private readonly Stack<int> widths = new([0]);
@@ -30,6 +31,7 @@ internal sealed class LineClassifier
     {
         this.source = source;
         this.forms = forms;
+        tokens = new(source.LineCount + source.LineCount / 2 + 2);
     }
 
     /// <summary>Classifies <paramref name="source"/>'s lines.</summary>

@@ -103,6 +103,16 @@ public class LineClassifierTests
     }
 
     [Fact]
+    public void Classify_DeepBlocksClosedAtEnd_DedentsEveryLevel()
+    {
+        var source = new SourceText("story.pib", "@if a\n @if b\n  @if c\n   @if d\n    x");
+
+        string[] tokens = Describe(source, LineClassifier.Classify(source));
+
+        Assert.Equal(["@if a", "Indent", "@if b", "Indent", "@if c", "Indent", "@if d", "Indent", "x", "Dedent", "Dedent", "Dedent", "Dedent", "EndOfFile"], tokens);
+    }
+
+    [Fact]
     public void Classify_CommentBetweenBlocks_DoesNotDedent()
     {
         var source = new SourceText("story.pib", "@if a\n    x\n// A comment at the top.\n\n    y");
