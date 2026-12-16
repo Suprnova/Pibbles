@@ -46,7 +46,7 @@ public sealed class Compilation
         SyntaxTree[] trees = [.. sources.Select(SyntaxTree.Parse)];
         List<Diagnostic> found = [.. trees.SelectMany(tree => tree.Diagnostics)];
         var references = new ReferenceIndex();
-        var bindings = new Bindings();
+        var bindings = new Bindings(trees.Sum(tree => tree.Source.LineCount));
         SymbolTable symbols = DeclarationPass.Run(trees, found, references, bindings);
         Binder.Run(trees, symbols, found, references, bindings);
         FlowChecks.Run(trees, found);

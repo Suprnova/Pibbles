@@ -22,12 +22,17 @@ internal readonly record struct ExpressionType(TypeSymbol Type, TypeSymbol Conve
 /// <see cref="TagSyntax"/> of a tag, whose enum value is in <see cref="TagValueOf"/>. A name that couldn't be resolved has
 /// no entry. Every bound expression has a type, which is <see cref="TypeSymbol.Error"/> where it couldn't be known.
 /// </remarks>
-internal sealed class Bindings
+/// <param name="lines">
+/// How many lines the story's files have, which sizes the maps so a large story doesn't regrow them while binding. The
+/// benchmarks' generated story binds 1.51 names, 0.25 arguments and 0.90 expressions per line, so they're sized at 1.6,
+/// 0.3 and 1. Tag values are too few to size.
+/// </param>
+internal sealed class Bindings(int lines)
 {
-    private readonly Dictionary<SyntaxNode, Symbol> symbols = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<SyntaxNode, Symbol> symbols = new(lines * 8 / 5, ReferenceEqualityComparer.Instance);
     private readonly Dictionary<TagSyntax, EnumMemberSymbol> tagValues = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<ExpressionSyntax, ParameterSymbol> parameters = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<ExpressionSyntax, ExpressionType> types = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ExpressionSyntax, ParameterSymbol> parameters = new(lines * 3 / 10, ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ExpressionSyntax, ExpressionType> types = new(lines, ReferenceEqualityComparer.Instance);
 
     /// <summary>Finds the symbol a name refers to.</summary>
     /// <param name="name">The node that spells the name.</param>
