@@ -79,7 +79,7 @@ internal sealed class Bindings(int lines)
     /// <param name="target">The type the context expects.</param>
     public void ConvertTo(ExpressionSyntax expression, TypeSymbol target)
     {
-        if (types.TryGetValue(expression, out ExpressionType type) && type.Type == TypeSymbol.Number && target == TypeSymbol.Duration)
+        if (target == TypeSymbol.Duration && types.TryGetValue(expression, out ExpressionType type) && type.Type == TypeSymbol.Number)
             types[expression] = type with { ConvertedType = target };
     }
 }
