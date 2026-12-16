@@ -6,6 +6,9 @@ namespace Pibbles.Semantics;
 /// <summary>Speakers: binding a text line's speaker and values, and reporting narration that almost looks like a speaker.</summary>
 internal sealed partial class Binder
 {
+    /// <summary>The value each channel has on the line being bound, so a second value of one channel can be reported.</summary>
+    private readonly Dictionary<ChannelSymbol, NameSyntax> channelValues = [];
+
     private void BindTextLine(TextLineSyntax line)
     {
         if (line.Speaker is { Name: { } name } speaker)
@@ -37,7 +40,7 @@ internal sealed partial class Binder
     /// <summary>Binds each value in a speaker's parenthesis to the channel that has it, and reports a second value of one channel.</summary>
     private void BindValues(IReadOnlyList<NameSyntax> written, IReadOnlyList<SpeakerChannel> channels, string owner, TextLineSyntax line)
     {
-        Dictionary<ChannelSymbol, NameSyntax>? set = null;
+        channelValues.Clear();
         foreach (NameSyntax value in written)
         {
             if (FindValue(channels, value.Text) is not var (channel, known))
@@ -47,11 +50,10 @@ internal sealed partial class Binder
             }
 
             Refers(value, known);
-            set ??= [];
-            if (set.TryGetValue(channel, out NameSyntax? first))
+            if (channelValues.TryGetValue(channel, out NameSyntax? first))
                 Report(DiagnosticCatalog.TwoValuesInChannel, value.Span, first.Text, value.Text, owner, channel.Name);
             else
-                set.Add(channel, value);
+                channelValues.Add(channel, value);
         }
     }
 
