@@ -859,6 +859,62 @@ public class ParserTests
     }
 
     [Theory]
+    [InlineData("", "")]
+    [InlineData(" #a", "a")]
+    [InlineData(" #a #b #c", "a b c")]
+    public void Parse_TextLineTags_KeepsEachInOrder(string tags, string expected)
+    {
+        var source = new SourceText("story.pib", $"== kitchen.door\nmira: Hi.{tags}\n");
+
+        var line = (TextLineSyntax)SyntaxTree.Parse(source).Root.Nodes[0].Body[0];
+
+        Assert.Equal(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries), line.Tags.Select(tag => tag.Name));
+    }
+
+    [Fact]
+    public void Parse_NodeWithOneStatement_KeepsIt()
+    {
+        var source = new SourceText("story.pib", "== kitchen.door\nmira: Hi.\n");
+
+        NodeSyntax node = SyntaxTree.Parse(source).Root.Nodes[0];
+
+        Assert.Equal("Hi.", Assert.IsType<TextRunSyntax>(Assert.Single(Assert.IsType<TextLineSyntax>(Assert.Single(node.Body)).Content)).Text);
+    }
+
+    [Theory]
+    [InlineData("@shake", "")]
+    [InlineData("@shake 1", "1")]
+    [InlineData("@shake 1 2", "1 2")]
+    public void Parse_CommandArguments_KeepsEachInOrder(string text, string expected)
+    {
+        var source = new SourceText("story.pib", $"== kitchen.door\n{text}\n");
+
+        var command = (CommandStatementSyntax)SyntaxTree.Parse(source).Root.Nodes[0].Body[0];
+
+        Assert.Equal(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries), command.Arguments.Select(argument => ((NumberLiteralSyntax)argument.Value).Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    [Fact]
+    public void Parse_StrayElseInText_KeepsTheTextOnBothSides()
+    {
+        var source = new SourceText("story.pib", "== kitchen.door\nmira: x{else}y\n");
+
+        var line = (TextLineSyntax)SyntaxTree.Parse(source).Root.Nodes[0].Body[0];
+
+        Assert.Equal(["x", "y"], line.Content.Select(item => ((TextRunSyntax)item).Text));
+    }
+
+    [Fact]
+    public void Parse_StrayElseInMarkup_KeepsTheTextOnBothSidesInTheSpan()
+    {
+        var source = new SourceText("story.pib", "== kitchen.door\nmira: [b]x{else}y[/b]\n");
+
+        var line = (TextLineSyntax)SyntaxTree.Parse(source).Root.Nodes[0].Body[0];
+
+        Assert.Equal(["x", "y"], Assert.IsType<MarkupSyntax>(Assert.Single(line.Content)).Content.Select(item => ((TextRunSyntax)item).Text));
+    }
+
+    [Theory]
     [InlineData("[i][b]x[/i#x]", "PIB1202")]
     [InlineData("[i][c][b]x[/i \"abc]", "PIB1104")]
     public void Parse_MalformedCloseOfAnOuterSpan_IsLexedOnce(string text, string code)

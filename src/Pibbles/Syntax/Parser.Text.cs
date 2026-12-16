@@ -36,19 +36,19 @@ internal sealed partial class Parser
             textStart = match.Colon + 1;
         }
 
-        List<InlineSyntax> content = ParseInlineText(SkipWhitespace(textStart), inlineEnd, option: false);
-        List<TagSyntax> tags = ParseTrailingTags();
+        InlineSyntax[] content = ParseInlineText(SkipWhitespace(textStart), inlineEnd, option: false);
+        TagSyntax[] tags = ParseTrailingTags();
         ReportDeferredUnclosed();
 
-        if (speaker is { Name: { } speakerName, Values.Count: 0 } && content.Count == 0)
+        if (speaker is { Name: { } speakerName, Values.Count: 0 } && content.Length == 0)
             Fail(DiagnosticCatalog.EmptyLine, new(start, textStart - start), speakerName.Text, new SpeakerMention(speakerName.Text));
-        else if (speaker is null && content.Count == 0 && tags is [{ Span.Start: int first }, ..])
+        else if (speaker is null && content.Length == 0 && tags is [{ Span.Start: int first }, ..])
         {
             TextSpan span = new(first, tags[^1].Span.End - first);
             Fail(DiagnosticCatalog.TagsOnlyLine, span, TextOf(span));
         }
 
-        CheckTags(tags, speaker is { Values.Count: > 0 } && content.Count == 0 ? TagPlace.ValuesOnly : TagPlace.TextLine);
+        CheckTags(tags, speaker is { Values.Count: > 0 } && content.Length == 0 ? TagPlace.ValuesOnly : TagPlace.TextLine);
 
         index++;
         return new(speaker, content, tags) { Span = new(start, inlineEnd - start) };
@@ -80,10 +80,10 @@ internal sealed partial class Parser
         textOwner = "the option's text";
         textLineStart = start;
 
-        List<InlineSyntax> text = ParseInlineText(SkipWhitespace(start + 2), inlineEnd, option: true);
+        InlineSyntax[] text = ParseInlineText(SkipWhitespace(start + 2), inlineEnd, option: true);
         ExpressionSyntax? condition = null;
         bool isOnce = false;
-        List<TagSyntax> tags;
+        TagSyntax[] tags;
 
         if (AtModifierStart())
         {
@@ -110,7 +110,7 @@ internal sealed partial class Parser
             tags = ReadTags();
             if (token.Kind is not TokenKind.EndOfLine)
             {
-                if (tags.Count > 0)
+                if (tags.Length > 0)
                 {
                     ReportTextAfterTag(tags[0]);
                     tags = [];
@@ -130,9 +130,9 @@ internal sealed partial class Parser
         CheckTags(tags, TagPlace.Option);
         index++;
 
-        List<StatementSyntax> body = ParseIndentedStatements() ?? [];
+        StatementSyntax[] body = ParseIndentedStatements() ?? [];
 
-        int end = body.Count > 0 ? body[^1].Span.End : lineEnd;
+        int end = body.Length > 0 ? body[^1].Span.End : lineEnd;
         return new(text, condition, isOnce, tags, body) { Span = new(start, end - start) };
     }
 

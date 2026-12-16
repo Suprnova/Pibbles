@@ -26,7 +26,7 @@ internal sealed partial class Parser
     private readonly StringBuilder inlineText = new();
 
     /// <summary>Parses the inline text of one line, from <paramref name="start"/> to where its tags or modifiers begin, with trailing whitespace trimmed.</summary>
-    private List<InlineSyntax> ParseInlineText(int start, int end, bool option)
+    private InlineSyntax[] ParseInlineText(int start, int end, bool option)
     {
         inlinePosition = start;
         inlineEnd = end;
@@ -35,11 +35,12 @@ internal sealed partial class Parser
         deferredUnclosed = null;
         pairedLookalikes.Clear();
 
-        List<InlineSyntax> items = ParseInlineItems(trimEnd: true);
+        List<InlineSyntax> items = inlineLists.Rent();
+        ParseInlineItems(items, trimEnd: true);
         while (AtInline('{'))
         {
             SkipStrayKeyword();
-            items.AddRange(ParseInlineItems(trimEnd: true));
+            ParseInlineItems(items, trimEnd: true);
         }
 
         if (items is [.., TextRunSyntax last] && Whitespace.TrimEnd(last.Text) is var trimmed && trimmed.Length < last.Text.Length)
@@ -49,13 +50,12 @@ internal sealed partial class Parser
                 items.Add(new TextRunSyntax(trimmed.ToString()) { Span = last.Span with { Length = last.Span.Length - (last.Text.Length - trimmed.Length) } });
         }
 
-        return items;
+        return inlineLists.ToArray(items);
     }
 
-    /// <summary>Reads items up to the end of the region or a boundary. With <paramref name="trimEnd"/>, a final text run that reaches the end of the region, a tag or a modifier is made without its trailing whitespace.</summary>
-    private List<InlineSyntax> ParseInlineItems(bool trimEnd = false)
+    /// <summary>Reads items into <paramref name="items"/> up to the end of the region or a boundary. With <paramref name="trimEnd"/>, a final text run that reaches the end of the region, a tag or a modifier is made without its trailing whitespace.</summary>
+    private void ParseInlineItems(List<InlineSyntax> items, bool trimEnd = false)
     {
-        List<InlineSyntax> items = [];
         int textStart = inlinePosition;
 
         while (inlinePosition < inlineEnd && !AtTagStart() && !AtModifierStart())
@@ -104,7 +104,6 @@ internal sealed partial class Parser
             end -= TrimEndOfText();
 
         Flush(items, textStart, end);
-        return items;
     }
 
     private void Flush(List<InlineSyntax> items, int textStart, int end)
@@ -150,18 +149,18 @@ internal sealed partial class Parser
         int open = inlinePosition;
         StartCode(open + 1, new(open, 1));
         NameSyntax name = ExpectName("a markup name", "[");
-        List<ArgumentSyntax> arguments = ParseArguments(allowWait: false, out _);
+        ArgumentSyntax[] arguments = ParseArguments(allowWait: false, out _);
         int tagEnd = CloseCode(TokenKind.CloseBracket, "]", "[", new(open, 1));
 
-        List<InlineSyntax> content = [];
+        List<InlineSyntax> content = inlineLists.Rent();
         if (TryEnter(new(open, 1)))
         {
             openMarkup.Add(name.Text);
-            content = ParseInlineItems();
+            ParseInlineItems(content);
             while (pendingClose is null && !inBranch && AtInline('{'))
             {
                 SkipStrayKeyword();
-                content.AddRange(ParseInlineItems());
+                ParseInlineItems(content);
             }
 
             openMarkup.RemoveAt(openMarkup.Count - 1);
@@ -188,7 +187,7 @@ internal sealed partial class Parser
             end = close.Span.Start;
         }
 
-        return new MarkupSyntax(name, arguments, content) { Span = new(open, end - open) };
+        return new MarkupSyntax(name, arguments, inlineLists.ToArray(content)) { Span = new(open, end - open) };
     }
 
     private bool IsMarkupClose() => SkipWhitespace(inlinePosition + 1) is var slash && slash < inlineEnd && source.Text[slash] is '/';
@@ -252,7 +251,7 @@ internal sealed partial class Parser
             case TokenKind.AtWord:
                 Advance();
                 var command = new NameSyntax(NameOf(first.Span)[1..]) { Span = new(first.Span.Start + 1, first.Span.Length - 1) };
-                List<ArgumentSyntax> arguments = ParseArguments(allowWait: true, out CommandWait wait);
+                ArgumentSyntax[] arguments = ParseArguments(allowWait: true, out CommandWait wait);
                 return (new InlineCommandSyntax(command, arguments, wait) { Span = default }, $"{{{text}}}");
 
             case TokenKind.Name when text is "w":
@@ -341,9 +340,9 @@ internal sealed partial class Parser
         var openSpan = new TextSpan(open, BraceKeyword().End - open);
         CheckBraceKeywordForm("if", openSpan.End);
         ExpressionSyntax condition = ParseBranchCondition(openSpan);
-        List<InlineSyntax> content = ParseBranchContent(openSpan);
+        InlineSyntax[] content = ParseBranchContent(openSpan);
 
-        List<ElseIfTextSyntax> elseIfs = [];
+        List<ElseIfTextSyntax> elseIfs = textBranchLists.Rent();
         ElseTextSyntax? @else = null;
         bool closed = false;
         while (AtInline('{') && !closed)
@@ -355,7 +354,7 @@ internal sealed partial class Parser
             {
                 CheckBraceKeywordForm(word, keywordEnd);
                 ExpressionSyntax branchCondition = ParseBranchCondition(keywordSpan);
-                List<InlineSyntax> branchContent = ParseBranchContent(keywordSpan);
+                InlineSyntax[] branchContent = ParseBranchContent(keywordSpan);
                 elseIfs.Add(new(branchCondition, branchContent) { Span = new(branch, inlinePosition - branch) });
             }
             else if (word is "else" && @else is null)
@@ -363,7 +362,7 @@ internal sealed partial class Parser
                 CheckBraceKeywordForm(word, keywordEnd);
                 StartCode(keywordEnd, keywordSpan);
                 CloseCode(TokenKind.CloseBrace, "}", "{else", keywordSpan);
-                List<InlineSyntax> branchContent = ParseBranchContent(keywordSpan);
+                InlineSyntax[] branchContent = ParseBranchContent(keywordSpan);
                 @else = new(branchContent) { Span = new(branch, inlinePosition - branch) };
             }
             else if (word is "/")
@@ -380,7 +379,7 @@ internal sealed partial class Parser
             else if (@else is not null && word is "elif" or "else")
             {
                 SkipStrayKeyword();
-                List<InlineSyntax> rest = ParseBranchContent(keywordSpan);
+                InlineSyntax[] rest = ParseBranchContent(keywordSpan);
                 @else = new([.. @else.Content, .. rest]) { Span = new(@else.Span.Start, inlinePosition - @else.Span.Start) };
             }
             else
@@ -392,7 +391,7 @@ internal sealed partial class Parser
         if (!closed)
             ReportUnclosed(DiagnosticCatalog.Unclosed, openSpan, "{/if}", "{if}", CommentHelp);
 
-        return new(condition, content, elseIfs, @else) { Span = new(open, inlinePosition - open) };
+        return new(condition, content, textBranchLists.ToArray(elseIfs), @else) { Span = new(open, inlinePosition - open) };
     }
 
     /// <summary>
@@ -423,7 +422,7 @@ internal sealed partial class Parser
     /// Parses one branch of conditional text, opened by the keyword at <paramref name="opener"/>. Markup can't cross a branch
     /// boundary, so each branch starts with no open spans. Past the nesting limit the branch is reported and left unread.
     /// </summary>
-    private List<InlineSyntax> ParseBranchContent(TextSpan opener)
+    private InlineSyntax[] ParseBranchContent(TextSpan opener)
     {
         if (!TryEnter(opener))
         {
@@ -435,11 +434,12 @@ internal sealed partial class Parser
         bool outerBranch = inBranch;
         openMarkup = [];
         inBranch = true;
-        List<InlineSyntax> content = ParseInlineItems();
+        List<InlineSyntax> content = inlineLists.Rent();
+        ParseInlineItems(content);
         openMarkup = outer;
         inBranch = outerBranch;
         nesting--;
-        return content;
+        return inlineLists.ToArray(content);
     }
 
     /// <summary>Reports an <c>{elif}</c>, <c>{else}</c> or <c>{/…}</c> that no open <c>{if}</c> can take, and reads past it.</summary>
@@ -455,9 +455,9 @@ internal sealed partial class Parser
     /// Reads the tags that end a line, from the inline position. Anything after them is reported. Text after a tag means
     /// the tag was probably meant as text, so the line then has no tags.
     /// </summary>
-    private List<TagSyntax> ParseTrailingTags()
+    private TagSyntax[] ParseTrailingTags()
     {
-        List<TagSyntax> tags = [];
+        List<TagSyntax> tags = tagLists.Rent();
         bool first = true;
         for (int position = SkipWhitespace(inlinePosition); position < inlineEnd; position = SkipWhitespace(inlinePosition))
         {
@@ -479,7 +479,7 @@ internal sealed partial class Parser
             inlinePosition = tag.Span.End;
         }
 
-        return tags;
+        return tagLists.ToArray(tags);
     }
 
     /// <summary>Starts reading code mode at <paramref name="start"/>, up to the end of the inline region.</summary>

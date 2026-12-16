@@ -26,6 +26,13 @@ internal sealed partial class Parser
     private readonly List<Diagnostic> diagnostics;
     private readonly List<Comment> comments;
     private readonly List<SyntaxNode> members = [];
+    private readonly ListPool<StatementSyntax> statementLists = new();
+    private readonly ListPool<TagSyntax> tagLists = new();
+    private readonly ListPool<NameSyntax> aliasLists = new();
+    private readonly ListPool<ElseIfClauseSyntax> clauseLists = new();
+    private readonly ListPool<ArgumentSyntax> argumentLists = new();
+    private readonly ListPool<InlineSyntax> inlineLists = new();
+    private readonly ListPool<ElseIfTextSyntax> textBranchLists = new();
     private PrefixSyntax? prefix;
     private bool sawContent;
     private bool sawNode;
@@ -110,8 +117,8 @@ internal sealed partial class Parser
     /// </summary>
     private void ContinueLastNode()
     {
-        List<StatementSyntax> statements = ParseStatements(nodeLevel: true);
-        if (statements.Count == 0)
+        StatementSyntax[] statements = ParseStatements(nodeLevel: true);
+        if (statements.Length == 0)
             return;
 
         var node = (NodeSyntax)members[^1];
@@ -184,7 +191,7 @@ internal sealed partial class Parser
         StartLine(new(header.Content.Start + 2, header.Content.Length - 2));
 
         NameSyntax name = ExpectName("a node name", "==");
-        List<NameSyntax> aliases = [];
+        List<NameSyntax> aliases = aliasLists.Rent();
         foreach (TagSyntax tag in ReadTags())
         {
             if (tag.Name is not "was")
@@ -196,9 +203,9 @@ internal sealed partial class Parser
         int headerEnd = previousEnd;
         FinishLine();
 
-        List<StatementSyntax> body = ParseStatements(nodeLevel: true);
-        int end = body.Count > 0 ? body[^1].Span.End : headerEnd;
-        return new(name, aliases, body) { Span = new(header.Content.Start, end - header.Content.Start) };
+        StatementSyntax[] body = ParseStatements(nodeLevel: true);
+        int end = body.Length > 0 ? body[^1].Span.End : headerEnd;
+        return new(name, aliasLists.ToArray(aliases), body) { Span = new(header.Content.Start, end - header.Content.Start) };
     }
 
     /// <summary>Reads a <c>#was:</c> tag's value as a node name, which must fill the whole value.</summary>
@@ -214,12 +221,12 @@ internal sealed partial class Parser
         return null;
     }
 
-    private List<StatementSyntax> ParseStatements(bool nodeLevel)
+    private StatementSyntax[] ParseStatements(bool nodeLevel)
     {
         if (!nodeLevel && !TryEnterBlock())
             return [];
 
-        List<StatementSyntax> statements = [];
+        List<StatementSyntax> statements = statementLists.Rent();
         while (!AtEndOfBlock)
         {
             if (Current.Kind is LineTokenKind.Indent)
@@ -245,7 +252,7 @@ internal sealed partial class Parser
         if (!nodeLevel)
             nesting--;
 
-        return statements;
+        return statementLists.ToArray(statements);
     }
 
     /// <summary>
@@ -344,13 +351,13 @@ internal sealed partial class Parser
     }
 
     /// <summary>Parses the indented block under the current line, or returns <see langword="null"/> when there is none.</summary>
-    private List<StatementSyntax>? ParseIndentedStatements()
+    private StatementSyntax[]? ParseIndentedStatements()
     {
         if (Current.Kind is not LineTokenKind.Indent)
             return null;
 
         index++;
-        List<StatementSyntax> block = ParseStatements(nodeLevel: false);
+        StatementSyntax[] block = ParseStatements(nodeLevel: false);
         SkipDedent();
         return block;
     }
@@ -460,9 +467,9 @@ internal sealed partial class Parser
     }
 
     /// <summary>Reads the tags at the current token. A tag the lexer reported as malformed is left out, so the line keeps no tag that the analyzer would report again.</summary>
-    private List<TagSyntax> ReadTags()
+    private TagSyntax[] ReadTags()
     {
-        List<TagSyntax> tags = [];
+        List<TagSyntax> tags = tagLists.Rent();
         while (token.Kind is TokenKind.Tag)
         {
             if (!malformedTag)
@@ -471,7 +478,7 @@ internal sealed partial class Parser
             Advance();
         }
 
-        return tags;
+        return tagLists.ToArray(tags);
     }
 
     private TagSyntax TagFrom(Token tag)

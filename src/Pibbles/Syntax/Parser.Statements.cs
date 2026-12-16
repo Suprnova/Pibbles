@@ -39,7 +39,7 @@ internal sealed partial class Parser
             case "@call":
                 Advance();
                 NameSyntax target = ExpectName("a node name", "@call");
-                List<TagSyntax> tags = ReadTags();
+                TagSyntax[] tags = ReadTags();
                 CheckTags(tags, TagPlace.Call);
                 statements.Add(FinishStatement(new CallStatementSyntax(target, tags) { Span = SpanFrom(start) }));
                 return;
@@ -116,9 +116,9 @@ internal sealed partial class Parser
         TextSpan keyword = token.Span;
         Advance();
         ExpressionSyntax condition = ParseExpression();
-        (List<StatementSyntax> body, int end) = ParseOpenerEnd("@if", keyword, start);
+        (IReadOnlyList<StatementSyntax> body, int end) = ParseOpenerEnd("@if", keyword, start);
 
-        List<ElseIfClauseSyntax> elseIfs = [];
+        List<ElseIfClauseSyntax> elseIfs = clauseLists.Rent();
         ElseClauseSyntax? @else = null;
         while (@else is null && Current.Kind is LineTokenKind.Line && Current.Line.Kind is LineKind.At && AtWordOf(Current.Line) is "@elif" or "@else")
         {
@@ -130,25 +130,25 @@ internal sealed partial class Parser
 
             if (isElse)
             {
-                (List<StatementSyntax> elseBody, end) = ParseOpenerEnd("@else", clauseKeyword, clauseStart);
+                (IReadOnlyList<StatementSyntax> elseBody, end) = ParseOpenerEnd("@else", clauseKeyword, clauseStart);
                 @else = new(elseBody) { Span = new(clauseStart, end - clauseStart) };
             }
             else
             {
                 ExpressionSyntax elseIfCondition = ParseExpression();
-                (List<StatementSyntax> elseIfBody, end) = ParseOpenerEnd("@elif", clauseKeyword, clauseStart);
+                (IReadOnlyList<StatementSyntax> elseIfBody, end) = ParseOpenerEnd("@elif", clauseKeyword, clauseStart);
                 elseIfs.Add(new(elseIfCondition, elseIfBody) { Span = new(clauseStart, end - clauseStart) });
             }
         }
 
-        return new(condition, body, elseIfs, @else) { Span = new(start, end - start) };
+        return new(condition, body, clauseLists.ToArray(elseIfs), @else) { Span = new(start, end - start) };
     }
 
     /// <summary>
     /// Finishes a block opener's line and parses the block under it. Returns the block and where the statement ends:
     /// after its block, or after its line when it has none.
     /// </summary>
-    private (List<StatementSyntax> Body, int End) ParseOpenerEnd(string keyword, TextSpan keywordSpan, int start)
+    private (IReadOnlyList<StatementSyntax> Body, int End) ParseOpenerEnd(string keyword, TextSpan keywordSpan, int start)
     {
         RejectColon(keyword, start);
         int lineEnd = previousEnd;
@@ -173,13 +173,13 @@ internal sealed partial class Parser
     /// Parses the block under an opener whose line is finished, and returns it with where the statement ends. A missing
     /// block is reported, unless the opener's line already had a problem.
     /// </summary>
-    private (List<T> Items, int End) ParseBlockUnder<T>(TextSpan keywordSpan, int start, bool openerFailed, int lineEnd, Func<List<T>> parseBlock)
+    private (IReadOnlyList<T> Items, int End) ParseBlockUnder<T>(TextSpan keywordSpan, int start, bool openerFailed, int lineEnd, Func<IReadOnlyList<T>> parseBlock)
         where T : SyntaxNode
     {
         if (Current.Kind is LineTokenKind.Indent)
         {
             index++;
-            List<T> items = parseBlock();
+            IReadOnlyList<T> items = parseBlock();
             SkipDedent();
             return (items, items.Count > 0 ? items[^1].Span.End : lineEnd);
         }
@@ -197,7 +197,7 @@ internal sealed partial class Parser
         Advance();
         RejectColon(word, start);
 
-        List<TagSyntax> tags = ReadTags();
+        TagSyntax[] tags = ReadTags();
         CheckTags(tags, TagPlace.Variation);
         int lineEnd = previousEnd;
         FinishLine();
@@ -205,11 +205,11 @@ internal sealed partial class Parser
 
         if (word is "@once")
         {
-            (List<StatementSyntax> body, int onceEnd) = ParseBlockUnder(keyword, start, failed, lineEnd, () => ParseStatements(nodeLevel: false));
+            (IReadOnlyList<StatementSyntax> body, int onceEnd) = ParseBlockUnder(keyword, start, failed, lineEnd, () => ParseStatements(nodeLevel: false));
             return new OnceStatementSyntax(tags, body) { Span = new(start, onceEnd - start) };
         }
 
-        (List<AlternativeSyntax> alternatives, int end) = ParseBlockUnder(keyword, start, failed, lineEnd, () => ParseAlternatives(word));
+        (IReadOnlyList<AlternativeSyntax> alternatives, int end) = ParseBlockUnder(keyword, start, failed, lineEnd, () => ParseAlternatives(word));
         VariationKind kind = word is "@sequence" ? VariationKind.Sequence : VariationKind.Cycle;
         return new VariationStatementSyntax(kind, tags, alternatives) { Span = new(start, end - start) };
     }
@@ -224,14 +224,14 @@ internal sealed partial class Parser
             return [];
 
         List<AlternativeSyntax> alternatives = [];
+        List<StatementSyntax> stray = [];
         bool reported = false;
         while (!AtEndOfBlock)
         {
-            List<StatementSyntax> stray = [];
             if (Current.Kind is LineTokenKind.Indent)
             {
                 ReportUnexpectedIndentation();
-                stray = ParseStatements(nodeLevel: false);
+                stray.AddRange(ParseStatements(nodeLevel: false));
                 SkipDedent();
             }
             else if (Current.Line.Kind is LineKind.Dash)
@@ -259,7 +259,10 @@ internal sealed partial class Parser
             }
 
             if (stray.Count > 0)
-                alternatives.Add(new(stray) { Span = new(stray[0].Span.Start, stray[^1].Span.End - stray[0].Span.Start) });
+            {
+                alternatives.Add(new(stray.ToArray()) { Span = new(stray[0].Span.Start, stray[^1].Span.End - stray[0].Span.Start) });
+                stray.Clear();
+            }
         }
 
         nesting--;
@@ -280,7 +283,7 @@ internal sealed partial class Parser
         ReadOnlySpan<char> innerText = source.Text.AsSpan(content.Start, content.Length);
         var inner = new SourceLine(line.Number, LineClassifier.KindOf(innerText), content);
         LineClassifier.RecordForms(innerText, content.Start, inner.Kind, forms);
-        List<StatementSyntax> body = [];
+        StatementSyntax[] body = [];
 
         if (inner.Kind is LineKind.Blank or LineKind.Comment or LineKind.Note)
         {
@@ -305,12 +308,15 @@ internal sealed partial class Parser
             if (opener is "->" or "@if" or "@elif" or "@else" or "@sequence" or "@cycle" or "@once")
                 ReportLine(line, DiagnosticCatalog.OpenerInAlternative, new(after, opener.Length), opener);
 
-            ParseStatement(body, inner);
+            List<StatementSyntax> statements = statementLists.Rent();
+            ParseStatement(statements, inner);
             if (ParseIndentedStatements() is { } more)
-                body.AddRange(more);
+                statements.AddRange(more);
+
+            body = statementLists.ToArray(statements);
         }
 
-        int end = body.Count > 0 ? body[^1].Span.End : start + 1;
+        int end = body.Length > 0 ? body[^1].Span.End : start + 1;
         return new(body) { Span = new(start, end - start) };
     }
 
@@ -327,7 +333,7 @@ internal sealed partial class Parser
     /// Checks where the reserved tags go. <c>#id</c> holds a line ID, at most once, and not on a line that only sets values. <c>#was</c>
     /// only goes on a node header. A variation block takes no tag but <c>#id</c>.
     /// </summary>
-    private void CheckTags(List<TagSyntax> tags, TagPlace place)
+    private void CheckTags(TagSyntax[] tags, TagPlace place)
     {
         bool hasId = false;
         foreach (TagSyntax tag in tags)
@@ -409,7 +415,7 @@ internal sealed partial class Parser
         var command = new NameSyntax(NameOf(token.Span)[1..]) { Span = new(token.Span.Start + 1, token.Span.Length - 1) };
         Advance();
 
-        List<ArgumentSyntax> arguments = ParseArguments(allowWait: true, out CommandWait wait);
+        ArgumentSyntax[] arguments = ParseArguments(allowWait: true, out CommandWait wait);
         int end = previousEnd;
         FinishLine();
         return new(command, arguments, wait) { Span = new(start, end - start) };
@@ -419,9 +425,9 @@ internal sealed partial class Parser
     /// Reads arguments up to the end of the line or a closing <c>]</c> or <c>}</c>: positional ones, then named ones,
     /// then, where <paramref name="allowWait"/>, <c>wait</c> or <c>nowait</c>.
     /// </summary>
-    private List<ArgumentSyntax> ParseArguments(bool allowWait, out CommandWait wait)
+    private ArgumentSyntax[] ParseArguments(bool allowWait, out CommandWait wait)
     {
-        List<ArgumentSyntax> arguments = [];
+        List<ArgumentSyntax> arguments = argumentLists.Rent();
         wait = CommandWait.Default;
         while (!AtArgumentsEnd && !lineFailed)
         {
@@ -447,7 +453,7 @@ internal sealed partial class Parser
             arguments.Add(argument);
         }
 
-        return arguments;
+        return argumentLists.ToArray(arguments);
     }
 
     private bool AtArgumentsEnd => AtLineEnd || token.Kind is TokenKind.CloseBracket or TokenKind.CloseBrace;
