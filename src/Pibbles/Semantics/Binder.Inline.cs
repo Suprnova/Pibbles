@@ -113,8 +113,11 @@ internal sealed partial class Binder
 
     private void BindTags(IEnumerable<TagSyntax> tags)
     {
-        foreach (TagSyntax tag in tags.Where(tag => tag.Name is not ("id" or "was")))
+        foreach (TagSyntax tag in tags)
         {
+            if (tag.Name is "id" or "was")
+                continue;
+
             if (!symbols.Tags.TryGetValue(tag.Name, out TagSymbol? symbol))
             {
                 string meant = DiagnosticCatalog.DidYouMean(Suggestions.Closest(tag.Name, symbols.Tags.Keys) is { } closest ? $"#{closest}" : null);
